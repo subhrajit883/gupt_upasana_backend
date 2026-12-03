@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
+import { isServicePackageActive } from "../utils/servicePackageAvailability.js";
 
 export const regularPujaFrequencies = ["daily", "weekly", "monthly", "half_yearly", "yearly"];
-export const serviceCategories = ["regular_puja", "havan", "seva", "special_puja"];
 
 const serviceAmountSchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 1 },
@@ -16,10 +16,11 @@ const serviceAmountSchema = new mongoose.Schema({
 
 const servicePackageSchema = new mongoose.Schema({
   serviceName: { type: String, required: true, unique: true, trim: true },
+  category: { type: String, enum: ["static", "dynamic"], default: "static", required: true },
   serviceCategory: {
     type: String,
     required: true,
-    enum: serviceCategories,
+    trim: true,
   },
   serviceDescription: { type: String, trim: true },
   serviceImg: {
@@ -30,10 +31,19 @@ const servicePackageSchema = new mongoose.Schema({
   serviceAmounts: { type: [serviceAmountSchema], validate: [items => items.length > 0, "Add at least one service amount"] },
   serviceBenefits: [{ type: String, trim: true }],
   serviceRules: [{ type: String, trim: true }],
+  startDate: { type: Date },
+  endDate: { type: Date },
   active: { type: Boolean, default: true },
 }, { timestamps: true });
 
 servicePackageSchema.pre("validate", function () {
+  if (this.category === "dynamic") {
+    if (!this.startDate || !this.endDate || this.startDate >= this.endDate) {
+      this.invalidate("startDate", "Dynamic service package requires startDate before endDate");
+    }
+    this.active = isServicePackageActive(this);
+  }
+
   if (this.serviceCategory !== "regular_puja") return;
 
   const amounts = this.serviceAmounts;

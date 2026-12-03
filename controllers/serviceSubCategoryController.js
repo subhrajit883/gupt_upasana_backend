@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
-import ServicePackage, { serviceCategories } from "../models/ServicePackage.js";
+import ServicePackage from "../models/ServicePackage.js";
+import ServiceCategory from "../models/ServiceCategory.js";
 import ServiceSubCategory from "../models/ServiceSubCategory.js";
 
 function badRequest(message) {
@@ -8,8 +9,9 @@ function badRequest(message) {
   return error;
 }
 
-function validServiceCategory(value) {
-  return typeof value === "string" && serviceCategories.includes(value);
+async function validServiceCategory(value) {
+  return typeof value === "string" &&
+    Boolean(await ServiceCategory.exists({ name: value.trim() }));
 }
 
 function categoryConflict(res) {
@@ -24,15 +26,15 @@ export async function createServiceSubCategory(req, res) {
   if (typeof name !== "string" || !name.trim()) {
     throw badRequest("name is required");
   }
-  if (!validServiceCategory(serviceCategory)) {
-    throw badRequest(`serviceCategory must be one of: ${serviceCategories.join(", ")}`);
+  if (!await validServiceCategory(serviceCategory)) {
+    throw badRequest("serviceCategory must be an existing service category name");
   }
-
-  const existing = await ServiceSubCategory.findOne({ name: name.trim(), serviceCategory });
+  const normalizedCategory = serviceCategory.trim();
+  const existing = await ServiceSubCategory.findOne({ name: name.trim(), serviceCategory: normalizedCategory });
   if (existing) {
     return res.status(409).json({ success: false, message: "Subcategory already exists for this service category" });
   }
-  const serviceSubCategory = await ServiceSubCategory.create({ name: name.trim(), serviceCategory });
+  const serviceSubCategory = await ServiceSubCategory.create({ name: name.trim(), serviceCategory: normalizedCategory });
   res.status(201).json({ success: true, serviceSubCategory });
 }
 
@@ -51,13 +53,14 @@ export async function updateServiceSubCategory(req, res) {
     serviceSubCategory.name = name.trim();
   }
   if (serviceCategory !== undefined) {
-    if (!validServiceCategory(serviceCategory)) {
-      throw badRequest(`serviceCategory must be one of: ${serviceCategories.join(", ")}`);
+    if (!await validServiceCategory(serviceCategory)) {
+      throw badRequest("serviceCategory must be an existing service category name");
     }
-    if (serviceCategory !== serviceSubCategory.serviceCategory) {
+    const normalizedCategory = serviceCategory.trim();
+    if (normalizedCategory !== serviceSubCategory.serviceCategory) {
       const inUse = await ServicePackage.exists({ "serviceAmounts.serviceSubCategory": serviceSubCategory._id });
       if (inUse) return categoryConflict(res);
-      serviceSubCategory.serviceCategory = serviceCategory;
+      serviceSubCategory.serviceCategory = normalizedCategory;
     }
   }
 
@@ -77,10 +80,10 @@ export async function updateServiceSubCategory(req, res) {
 export async function getAllServiceSubCategory(req, res) {
   const filter = {};
   if (req.query.serviceCategory !== undefined) {
-    if (!validServiceCategory(req.query.serviceCategory)) {
-      throw badRequest(`serviceCategory must be one of: ${serviceCategories.join(", ")}`);
+    if (!await validServiceCategory(req.query.serviceCategory)) {
+      throw badRequest("serviceCategory must be an existing service category name");
     }
-    filter.serviceCategory = req.query.serviceCategory;
+    filter.serviceCategory = req.query.serviceCategory.trim();
   }
   const serviceSubCategories = await ServiceSubCategory.find(filter)
     .sort({ serviceCategory: 1, name: 1 });

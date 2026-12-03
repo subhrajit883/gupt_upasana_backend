@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Razorpay from "razorpay";
 import ServiceBooking from "../models/ServiceBooking.js";
 import ServicePackage from "../models/ServicePackage.js";
+import { servicePackageAvailabilityFilter } from "../utils/servicePackageAvailability.js";
 import deleteFromCloudinary from "../utils/deleteFromCloudinary.js";
 
 function razorpayClient() {
@@ -178,8 +179,8 @@ export async function createServiceBookingOrder(req, res) {
 
     servicePackage = await ServicePackage.findOne({
       _id: servicePackageId,
-      active: true,
       status: "published",
+      ...servicePackageAvailabilityFilter(),
     });
     if (!servicePackage) throw notFound("Service package not found or unavailable");
 

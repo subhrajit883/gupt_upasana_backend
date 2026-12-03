@@ -1,11 +1,18 @@
 import mongoose from "mongoose";
-import ServicePackage, { serviceCategories } from "../models/ServicePackage.js";
+import ServicePackage from "../models/ServicePackage.js";
+import ServiceCategory from "../models/ServiceCategory.js";
 import ServiceSubCategory from "../models/ServiceSubCategory.js";
 import deleteFromCloudinary from "../utils/deleteFromCloudinary.js";
+import {
+  isServicePackageActive,
+  servicePackageAvailabilityFilter,
+} from "../utils/servicePackageAvailability.js";
 
 const packageStatuses = ["draft", "published", "archived"];
+const packageCategories = ["static", "dynamic"];
 const packageFields = new Set([
   "serviceName",
+  "category",
   "serviceCategory",
   "serviceDescription",
   "serviceImg",
@@ -13,9 +20,12 @@ const packageFields = new Set([
   "serviceAmounts",
   "serviceBenefits",
   "serviceRules",
+  "startDate",
+  "endDate",
   "active",
 ]);
 const jsonArrayFields = new Set(["serviceAmounts", "serviceBenefits", "serviceRules"]);
+const dateFields = new Set(["startDate", "endDate"]);
 
 function badRequest(message) {
   const error = new Error(message);
@@ -49,8 +59,33 @@ function pickServicePackageFields(data) {
       continue;
     }
 
-    if (field === "serviceCategory" && !serviceCategories.includes(value)) {
-      throw badRequest(`serviceCategory must be one of: ${serviceCategories.join(", ")}`);
+    if (field === "category") {
+      if (!packageCategories.includes(value)) {
+        throw badRequest(`category must be one of: ${packageCategories.join(", ")}`);
+      }
+      packageData[field] = value;
+      continue;
+    }
+
+    if (dateFields.has(field)) {
+      if (value === "" || value == null) {
+        packageData[field] = undefined;
+        continue;
+      }
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        throw badRequest(`${field} must be a valid date`);
+      }
+      packageData[field] = date;
+      continue;
+    }
+
+    if (field === "serviceCategory") {
+      if (typeof value !== "string" || !value.trim()) {
+        throw badRequest("serviceCategory must be a non-empty category name");
+      }
+      packageData[field] = value.trim();
+      continue;
     }
 
     if (field === "status" && !packageStatuses.includes(value)) {
@@ -126,19 +161,23 @@ async function validateServiceAmountSubCategories(serviceCategory, serviceAmount
 }
 
 export async function listServicePackages(req, res) {
+  const now = new Date();
   const filter = req.user?.role === "admin"
     ? {}
-    : { active: true, status: "published" };
+    : { ...servicePackageAvailabilityFilter(now), status: "published" };
   const packages = await ServicePackage.find(filter)
     .populate("serviceAmounts.serviceSubCategory", "name serviceCategory")
     .sort({ createdAt: -1 });
+  packages.forEach(item => { item.active = isServicePackageActive(item, now); });
   res.json({ success: true, packages });
 }
 
 export async function listAllServicePackages(_req, res) {
+  const now = new Date();
   const packages = await ServicePackage.find()
     .populate("serviceAmounts.serviceSubCategory", "name serviceCategory")
     .sort({ createdAt: -1 });
+  packages.forEach(item => { item.active = isServicePackageActive(item, now); });
   res.json({ success: true, count: packages.length, packages });
 }
 
@@ -149,6 +188,7 @@ export async function getServicePackage(req, res) {
   const item = await ServicePackage.findById(req.params.id)
     .populate("serviceAmounts.serviceSubCategory", "name serviceCategory");
   if (!item) return res.status(404).json({ success: false, message: "Service package not found" });
+  item.active = isServicePackageActive(item);
   if (!req.admin && req.user?.role !== "admin" && (!item.active || item.status !== "published")) {
     return res.status(404).json({ success: false, message: "Service package not available" });
   }
@@ -157,6 +197,13 @@ export async function getServicePackage(req, res) {
 
 export async function createServicePackage(req, res) {
   const packageData = pickServicePackageFields(req.body);
+  if ((packageData.category || "static") === "static") {
+    delete packageData.startDate;
+    delete packageData.endDate;
+  }
+  if (!await ServiceCategory.exists({ name: packageData.serviceCategory })) {
+    throw badRequest("serviceCategory must be an existing service category name");
+  }
   await validateServiceAmountSubCategories(packageData.serviceCategory, packageData.serviceAmounts);
   if (req.file) {
     packageData.serviceImg = { url: req.file.path, publicId: req.file.filename };
@@ -173,6 +220,16 @@ export async function updateServicePackage(req, res) {
   if (!item) return res.status(404).json({ success: false, message: "Service package not found" });
 
   const packageData = pickServicePackageFields(req.body);
+  if ((packageData.category || item.category) === "static") {
+    delete packageData.startDate;
+    delete packageData.endDate;
+    item.startDate = undefined;
+    item.endDate = undefined;
+  }
+  if (packageData.serviceCategory !== undefined &&
+      !await ServiceCategory.exists({ name: packageData.serviceCategory })) {
+    throw badRequest("serviceCategory must be an existing service category name");
+  }
   if (packageData.serviceAmounts !== undefined || packageData.serviceCategory !== undefined) {
     await validateServiceAmountSubCategories(
       packageData.serviceCategory || item.serviceCategory,
@@ -185,6 +242,7 @@ export async function updateServicePackage(req, res) {
     item.serviceImg = { url: req.file.path, publicId: req.file.filename };
   }
   await item.save();
+  item.active = isServicePackageActive(item);
 
   if (req.file && previousImagePublicId) {
     await deleteFromCloudinary(previousImagePublicId);
