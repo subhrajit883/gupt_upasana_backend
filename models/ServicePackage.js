@@ -14,6 +14,11 @@ const serviceAmountSchema = new mongoose.Schema({
   },
 });
 
+const serviceImageSchema = new mongoose.Schema({
+  url: { type: String, trim: true },
+  publicId: { type: String, trim: true },
+}, { _id: false });
+
 const servicePackageSchema = new mongoose.Schema({
   serviceName: { type: String, required: true, unique: true, trim: true },
   category: { type: String, enum: ["static", "dynamic"], default: "static", required: true },
@@ -24,10 +29,16 @@ const servicePackageSchema = new mongoose.Schema({
   },
   serviceDescription: { type: String, trim: true },
   serviceImg: {
-    url: { type: String, trim: true },
-    publicId: { type: String, trim: true },
+    type: [serviceImageSchema],
+    validate: [images => images.length <= 5, "A maximum of 5 service images are allowed"],
   },
   status: { type: String, enum: ["draft", "published", "archived"], default: "published" },
+  order: {
+    type: Number,
+    unique: true,
+    sparse: true,
+    min: 0,
+  },
   serviceAmounts: { type: [serviceAmountSchema], validate: [items => items.length > 0, "Add at least one service amount"] },
   serviceBenefits: [{ type: String, trim: true }],
   serviceRules: [{ type: String, trim: true }],

@@ -17,6 +17,7 @@ const packageFields = new Set([
   "serviceDescription",
   "serviceImg",
   "status",
+  "order",
   "serviceAmounts",
   "serviceBenefits",
   "serviceRules",
@@ -92,13 +93,40 @@ function pickServicePackageFields(data) {
       throw badRequest(`status must be one of: ${packageStatuses.join(", ")}`);
     }
 
-    if (field === "serviceImg" && typeof value === "string") {
-      try {
-        const parsed = JSON.parse(value);
-        packageData[field] = parsed && typeof parsed === "object" ? parsed : { url: value };
-      } catch {
-        packageData[field] = { url: value };
+    if (field === "order") {
+      const orderValue = typeof value === "string" ? value.trim() : value;
+      const order = Number(orderValue);
+      if ((typeof value !== "number" && typeof value !== "string") ||
+          orderValue === "" ||
+          !Number.isInteger(order) ||
+          order < 0) {
+        throw badRequest("order must be a non-negative integer");
       }
+      packageData.order = order;
+      continue;
+    }
+
+    if (field === "serviceImg") {
+      let images = value;
+      try {
+        if (typeof value === "string") images = JSON.parse(value);
+      } catch {
+        images = [{ url: value }];
+      }
+      if (images && !Array.isArray(images)) images = [images];
+      if (!Array.isArray(images)) {
+        throw badRequest("serviceImg must be an array of images");
+      }
+      if (images.length > 5) {
+        throw badRequest("A maximum of 5 service images are allowed");
+      }
+      packageData[field] = images.map(image => {
+        if (typeof image === "string") return { url: image };
+        if (!image || typeof image !== "object" || Array.isArray(image)) {
+          throw badRequest("Each service image must be an object");
+        }
+        return image;
+      });
       continue;
     }
 
@@ -167,7 +195,7 @@ export async function listServicePackages(req, res) {
     : { ...servicePackageAvailabilityFilter(now), status: "published" };
   const packages = await ServicePackage.find(filter)
     .populate("serviceAmounts.serviceSubCategory", "name serviceCategory")
-    .sort({ createdAt: -1 });
+    .sort({ order: 1, createdAt: -1 });
   packages.forEach(item => { item.active = isServicePackageActive(item, now); });
   res.json({ success: true, packages });
 }
@@ -176,7 +204,7 @@ export async function listAllServicePackages(_req, res) {
   const now = new Date();
   const packages = await ServicePackage.find()
     .populate("serviceAmounts.serviceSubCategory", "name serviceCategory")
-    .sort({ createdAt: -1 });
+    .sort({ order: 1, createdAt: -1 });
   packages.forEach(item => { item.active = isServicePackageActive(item, now); });
   res.json({ success: true, count: packages.length, packages });
 }
@@ -205,8 +233,19 @@ export async function createServicePackage(req, res) {
     throw badRequest("serviceCategory must be an existing service category name");
   }
   await validateServiceAmountSubCategories(packageData.serviceCategory, packageData.serviceAmounts);
-  if (req.file) {
-    packageData.serviceImg = { url: req.file.path, publicId: req.file.filename };
+  const uploadedFiles = req.files || [];
+  const uploadedImages = uploadedFiles.map(file => ({ url: file.path, publicId: file.filename }));
+  packageData.serviceImg = [...(packageData.serviceImg || []), ...uploadedImages];
+  if (packageData.order === undefined) {
+    const previousPackage = await ServicePackage.findOne()
+      .sort({ order: -1 })
+      .select("order")
+      .lean();
+    packageData.order = (previousPackage?.order ?? 0) + 1;
+  }
+  if (packageData.serviceImg.length > 5) {
+    await Promise.all(uploadedFiles.map(file => deleteFromCloudinary(file.filename)));
+    throw badRequest("A maximum of 5 service images are allowed");
   }
   const item = await ServicePackage.create(packageData);
   res.status(201).json({ success: true, servicePackage: item });
@@ -236,16 +275,25 @@ export async function updateServicePackage(req, res) {
       packageData.serviceAmounts || item.serviceAmounts,
     );
   }
-  const previousImagePublicId = item.serviceImg?.publicId;
-  item.set(packageData);
-  if (req.file) {
-    item.serviceImg = { url: req.file.path, publicId: req.file.filename };
+  const previousImagePublicIds = item.serviceImg.map(image => image.publicId).filter(Boolean);
+  const requestedImages = packageData.serviceImg;
+  const currentImages = requestedImages || item.serviceImg;
+  const uploadedFiles = req.files || [];
+  const uploadedImages = uploadedFiles.map(file => ({ url: file.path, publicId: file.filename }));
+  const updatedImages = [...currentImages, ...uploadedImages];
+  if (updatedImages.length > 5) {
+    await Promise.all(uploadedFiles.map(file => deleteFromCloudinary(file.filename)));
+    throw badRequest("A maximum of 5 service images are allowed");
   }
+  item.set(packageData);
+  item.serviceImg = updatedImages;
   await item.save();
   item.active = isServicePackageActive(item);
 
-  if (req.file && previousImagePublicId) {
-    await deleteFromCloudinary(previousImagePublicId);
+  const retainedPublicIds = new Set(item.serviceImg.map(image => image.publicId).filter(Boolean));
+  const removedPublicIds = previousImagePublicIds.filter(publicId => !retainedPublicIds.has(publicId));
+  if (removedPublicIds.length) {
+    await Promise.all(removedPublicIds.map(publicId => deleteFromCloudinary(publicId)));
   }
   res.json({ success: true, servicePackage: item });
 }
@@ -257,6 +305,8 @@ export async function deleteServicePackage(req, res) {
   const item = await ServicePackage.findById(req.params.id);
   if (!item) return res.status(404).json({ success: false, message: "Service package not found" });
   await item.deleteOne();
-  if (item.serviceImg?.publicId) await deleteFromCloudinary(item.serviceImg.publicId);
+  await Promise.all(item.serviceImg.map(image => image.publicId).filter(Boolean).map(publicId =>
+    deleteFromCloudinary(publicId)
+  ));
   res.json({ success: true, message: "Service package deleted" });
 }
