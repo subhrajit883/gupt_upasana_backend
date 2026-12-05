@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 
 const bookingSchema = new mongoose.Schema({
   bookingNo: { type: String, unique: true, required: true },
-  user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  user: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
   pujaName: { type: String, trim: true, default: "" },
   pujaDate: { type: Date, default: null },
   slot: { type: String, trim: true, default: "" },

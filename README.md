@@ -46,7 +46,7 @@ Remove/rotate `ADMIN_BOOTSTRAP_KEY` after creating admin. Admin login uses `/api
 
 const orderResponse = await fetch(`${API}/api/donations/create-order`, {
   method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+  headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ packageId, amount, amountOptionId })
 });
 const data = await orderResponse.json();
@@ -109,7 +109,9 @@ Example regular puja package body:
 }
 
 
-Authenticated users create a service booking order with `servicePackageId`, `serviceAmountId`, `devoteeName`, and `devoteeType`. Optional fields include `devoteePhoto`, `devoteeCompanyName`, `devoteeDesignation`, `traditionalIntention`, `gotra`, `sankalp`, `preferredDate`, and `preferredLocation`. For organizations, send `employees` as a JSON array of `{ "name": "...", "gotra": "..." }`; for individuals, send `familyMembers` as a JSON array of `{ "name": "...", "relation": "...", "gotra": "..." }`. Person-level `gotra` is optional. Upload employee and family photos as `employeePhotos` and `familyPhotos` files in matching array order. A devotee photo may be uploaded as `devoteePhoto`. The same endpoint accepts JSON with photo objects containing `url` and optional `publicId`.
+Users may create a service booking order with `servicePackageId`, `serviceAmountId`, `devoteeName`, and `devoteeType`. Guest bookings require no account, email, or phone and are saved with `anonymous: true`; `devoteeName` remains the name used for the service itself. Optional fields include `devoteePhoto`, `devoteeCompanyName`, `devoteeDesignation`, `traditionalIntention`, `gotra`, `sankalp`, `preferredDate`, and `preferredLocation`. For organizations, send `employees` as a JSON array of `{ "name": "...", "gotra": "..." }`; for individuals, send `familyMembers` as a JSON array of `{ "name": "...", "relation": "...", "gotra": "..." }`. Person-level `gotra` is optional. Upload employee and family photos as `employeePhotos` and `familyPhotos` files in matching array order. A devotee photo may be uploaded as `devoteePhoto`. The same endpoint accepts JSON with photo objects containing `url` and optional `publicId`.
+
+Service package images use multipart file fields named `serviceImg`; repeat that exact field name for each image (up to five images).
 
 The server selects the amount from the service package and handles Razorpay order creation, signature/payment verification, and the webhook. Do not send a client-calculated amount.
 
@@ -177,13 +179,13 @@ Password reset emails require `EMAIL_USER` and `EMAIL_PASS`; configure `EMAIL_HO
 - `GET /api/services` public active services; admin service listing at `/api/services/admin/all`
 - `POST /api/services` admin create; `PATCH/DELETE /api/services/:id`; admin detail at `/api/services/admin/:id`
 - `GET/POST /api/service-sub-categories` admin list/create; `PATCH/DELETE /api/service-sub-categories/:id` admin update/delete
-- `POST /api/service-bookings/create-order` authenticated; amount is selected server-side from the package
-- `POST /api/service-bookings/verify-payment` authenticated signature + payment API verification
+- `POST /api/service-bookings/create-order` public guest or authenticated checkout; amount is selected server-side from the package
+- `POST /api/service-bookings/verify-payment` public signature + payment API verification
 - `POST /api/service-bookings/razorpay/webhook` Razorpay webhook (raw body)
 - `GET /api/service-bookings/my`; admin list/detail at `/api/service-bookings/admin/all` and `/api/service-bookings/admin/:id`
 - `PATCH /api/service-bookings/:id/status` admin booking status management
-- `POST /api/donations/create-order` authenticated; server validates amount and creates Razorpay order
-- `POST /api/donations/verify-payment` authenticated signature + payment API verification
+- `POST /api/donations/create-order` public guest or authenticated checkout; guest donations are saved anonymously without contact details
+- `POST /api/donations/verify-payment` public signature + payment API verification
 - `POST /api/donations/razorpay/webhook` Razorpay webhook (raw body)
 - `GET /api/donations/my` current user's donations
 - `GET /api/donations/admin/all` admin donation list filters `status,userId,from,to`
@@ -193,6 +195,7 @@ Password reset emails require `EMAIL_USER` and `EMAIL_PASS`; configure `EMAIL_HO
 - `GET /api/puja-updates` published updates; admin create/edit/publish/delete
 - `GET/PATCH /api/users/profile`; admin `GET /api/users`, `/api/admin/users`
 - `GET /api/users/:userId/donations` owner or admin
+- `GET/POST /api/reviews`; `GET /api/reviews/:id`; `PATCH/DELETE /api/reviews/:id` (public)
 
 ## Production checklist
 

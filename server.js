@@ -13,6 +13,7 @@ import serviceCategoryRoutes from "./routers/serviceCategoryRoutes.js";
 import serviceSubCategoryRoutes from "./routers/serviceSubCategoryRoutes.js";
 import donationRoutes from "./routers/donationRoutes.js";
 import serviceBookingRoutes from "./routers/serviceBookingRoutes.js";
+import reviewRoutes from "./routers/reviewRoutes.js";
 import bookingRoutes from "./routers/bookingRoutes.js";
 import enquiryRoutes from "./routers/enquiryRoutes.js";
 import pujaUpdateRoutes from "./routers/pujaUpdateRoutes.js";
@@ -50,8 +51,12 @@ app.use("/api/service-categories", serviceCategoryRoutes);
 app.use("/api/service-sub-categories", serviceSubCategoryRoutes);
 app.use("/api/donations", donationRoutes);
 app.use("/api/service-bookings", serviceBookingRoutes);
+app.use("/api/reviews", reviewRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/bookVisits", enquiryRoutes);
+
+
+
 app.use("/api/puja-updates", pujaUpdateRoutes);
 app.use("/api/admin", adminRoutes);
 

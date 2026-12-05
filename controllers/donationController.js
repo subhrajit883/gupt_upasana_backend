@@ -52,6 +52,9 @@ export async function createDonationOrder(req, res) {
     specialRequest,
     preferredPujaLocation,
   } = req.body;
+  const donorDetails = req.user
+    ? donorSnapshot(req.user)
+    : { name: "Anonymous" };
   let selectedPackage = null;
   let finalAmount = Number(amount);
 
@@ -81,6 +84,9 @@ export async function createDonationOrder(req, res) {
 
   let existingBooking = null;
   if (bookingId) {
+    if (!req.user) {
+      return res.status(400).json({ success: false, message: "Guest donations cannot use an existing booking" });
+    }
     if (!mongoose.isValidObjectId(bookingId)) {
       return res.status(400).json({ success: false, message: "Invalid booking ID" });
     }
@@ -91,10 +97,11 @@ export async function createDonationOrder(req, res) {
 
   const currency = process.env.RAZORPAY_CURRENCY || "INR";
   const donation = await Donation.create({
-    donor: req.user._id, donorSnapshot: donorSnapshot(req.user),
+    ...(req.user && { donor: req.user._id }),
+    donorSnapshot: donorDetails,
     donationPackage: selectedPackage?._id, packageNameSnapshot: selectedPackage?.name,
     amount: finalAmount, currency, paymentStatus: "created",
-    purpose, donorMessage, anonymous: Boolean(anonymous), booking: existingBooking?._id,
+    purpose, donorMessage, anonymous: req.user ? Boolean(anonymous) : true, booking: existingBooking?._id,
     receiptNo: makeReceiptNo()
   });
 
@@ -104,7 +111,11 @@ export async function createDonationOrder(req, res) {
       amount: Math.round(finalAmount * 100), // Razorpay amount is in paise
       currency,
       receipt: donation.receiptNo,
-      notes: { donationId: donation._id.toString(), donorId: req.user._id.toString(), packageName: selectedPackage?.name || "General donation" }
+      notes: {
+        donationId: donation._id.toString(),
+        ...(req.user && { donorId: req.user._id.toString() }),
+        packageName: selectedPackage?.name || "General donation",
+      }
     });
 
     if (existingBooking) {
@@ -113,7 +124,7 @@ export async function createDonationOrder(req, res) {
     } else {
       createdBooking = await Booking.create({
         bookingNo: `BK-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`,
-        user: req.user._id,
+        ...(req.user && { user: req.user._id }),
         pujaName: pujaName ?? "",
         pujaDate: pujaDate || null,
         slot: slot ?? "",
@@ -137,7 +148,7 @@ export async function createDonationOrder(req, res) {
       bookingId: donation.booking,
       order: { id: order.id, amount: order.amount, currency: order.currency, receipt: order.receipt },
       razorpay: { keyId: process.env.RAZORPAY_KEY_ID, orderId: order.id, amount: order.amount, currency: order.currency },
-      donor: { name: req.user.name, email: req.user.email, contact: req.user.phone }
+      donor: { name: donorDetails.name, email: donorDetails.email, contact: donorDetails.phone }
     });
   } catch (error) {
     if (createdBooking) {
@@ -157,7 +168,7 @@ export async function createDonationOrder(req, res) {
     }
     donation.booking = undefined;
     donation.paymentStatus = "failed";
-    donation.failureReason = error.message;
+    donation.failureReason = error.message || error.error?.description || "Donation order creation failed";
     await donation.save();
     throw error;
   }
@@ -173,13 +184,13 @@ export async function verifyDonationPayment(req, res) {
   if (!donationId || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
     return res.status(400).json({ success: false, message: "Missing payment verification fields" });
   }
-  const donation = await Donation.findOne({ _id: donationId, donor: req.user._id });
+  if (!mongoose.isValidObjectId(donationId)) {
+    return res.status(400).json({ success: false, message: "Invalid donation ID" });
+  }
+  const donation = await Donation.findById(donationId);
   if (!donation) return res.status(404).json({ success: false, message: "Donation not found" });
   if (donation.razorpayOrderId !== razorpay_order_id) return res.status(400).json({ success: false, message: "Order ID mismatch" });
   if (!verifyCheckoutSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature)) {
-    donation.paymentStatus = "failed";
-    donation.failureReason = "Checkout signature verification failed";
-    await donation.save();
     return res.status(400).json({ success: false, message: "Invalid Razorpay signature" });
   }
 
@@ -443,7 +454,7 @@ export async function myDonations(req, res) {
 export async function getDonation(req, res) {
   const donation = await Donation.findById(req.params.id).populate("donor", "name phone email").populate("donationPackage", "name");
   if (!donation) return res.status(404).json({ success: false, message: "Donation not found" });
-  if (req.user.role !== "admin" && donation.donor._id.toString() !== req.user._id.toString()) return res.status(403).json({ success: false, message: "Forbidden" });
+  if (req.user.role !== "admin" && (!donation.donor || donation.donor._id.toString() !== req.user._id.toString())) return res.status(403).json({ success: false, message: "Forbidden" });
   res.json({ success: true, donation });
 }
 export async function adminDonations(req, res) {

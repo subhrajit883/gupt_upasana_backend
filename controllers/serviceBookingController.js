@@ -172,6 +172,7 @@ export async function createServiceBookingOrder(req, res) {
   let servicePackage;
   let booking;
   let currency;
+  let guestContact;
   try {
     if (!mongoose.isValidObjectId(servicePackageId) || !mongoose.isValidObjectId(serviceAmountId)) {
       throw badRequest("Invalid service package or amount ID");
@@ -188,11 +189,14 @@ export async function createServiceBookingOrder(req, res) {
     if (!serviceAmount) throw badRequest("Select a valid service amount");
 
     const bookingData = buildBookingData(body, files);
+    guestContact = req.user ? undefined : { name: "Anonymous" };
     currency = process.env.RAZORPAY_CURRENCY || "INR";
     booking = await ServiceBooking.create({
       ...bookingData,
       bookingNo: makeBookingNo(),
-      user: req.user._id,
+      ...(req.user && { user: req.user._id }),
+      ...(guestContact && { guestContact }),
+      anonymous: !req.user,
       servicePackage: servicePackage._id,
       serviceNameSnapshot: servicePackage.serviceName,
       serviceCategorySnapshot: servicePackage.serviceCategory,
@@ -215,7 +219,7 @@ export async function createServiceBookingOrder(req, res) {
       receipt: booking.bookingNo,
       notes: {
         serviceBookingId: booking._id.toString(),
-        userId: req.user._id.toString(),
+        ...(req.user && { userId: req.user._id.toString() }),
         serviceName: servicePackage.serviceName,
       },
     });
@@ -235,11 +239,13 @@ export async function createServiceBookingOrder(req, res) {
         amount: order.amount,
         currency: order.currency,
       },
-      user: { name: req.user.name, email: req.user.email, contact: req.user.phone },
+      user: req.user
+        ? { name: req.user.name, email: req.user.email, contact: req.user.phone }
+        : { name: guestContact.name, email: guestContact.email, contact: guestContact.phone },
     });
   } catch (error) {
     booking.paymentStatus = "failed";
-    booking.failureReason = error.message;
+    booking.failureReason = error.message || error.error?.description || "Service booking order creation failed";
     await booking.save();
     throw error;
   }
@@ -254,16 +260,13 @@ export async function verifyServiceBookingPayment(req, res) {
     return res.status(400).json({ success: false, message: "Invalid service booking ID" });
   }
 
-  const booking = await ServiceBooking.findOne({ _id: serviceBookingId, user: req.user._id });
+  const booking = await ServiceBooking.findById(serviceBookingId);
   if (!booking) return res.status(404).json({ success: false, message: "Service booking not found" });
   if (booking.razorpayOrderId !== razorpay_order_id) {
     return res.status(400).json({ success: false, message: "Order ID mismatch" });
   }
   const razorpay = razorpayClient();
   if (!verifyCheckoutSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature)) {
-    booking.paymentStatus = "failed";
-    booking.failureReason = "Checkout signature verification failed";
-    await booking.save();
     return res.status(400).json({ success: false, message: "Invalid Razorpay signature" });
   }
 
@@ -340,7 +343,7 @@ export async function getServiceBooking(req, res) {
     .populate("user", "name phone email")
     .populate("servicePackage", "serviceName serviceCategory serviceImg");
   if (!booking) return res.status(404).json({ success: false, message: "Service booking not found" });
-  if (!req.admin && booking.user._id.toString() !== req.user._id.toString()) {
+  if (!req.admin && (!booking.user || booking.user._id.toString() !== req.user._id.toString())) {
     return res.status(403).json({ success: false, message: "Forbidden" });
   }
   res.json({ success: true, serviceBooking: booking });

@@ -48,6 +48,15 @@ export async function protect(req, res, next) {
   }
 }
 
+export function optionalProtect(req, res, next) {
+  const headerToken = req.headers.authorization?.startsWith("Bearer ")
+    ? req.headers.authorization.slice(7)
+    : null;
+  const token = headerToken || req.cookies?.token;
+  if (!token) return next();
+  return protect(req, res, next);
+}
+
 // Admin authentication
 export async function protectAdmin(req, res, next) {
   try {

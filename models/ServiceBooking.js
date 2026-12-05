@@ -19,9 +19,17 @@ const familyMemberSchema = new mongoose.Schema({
   photo: imageSchema,
 }, { _id: false });
 
+const guestContactSchema = new mongoose.Schema({
+  name: { type: String, trim: true },
+  email: { type: String, trim: true },
+  phone: { type: String, trim: true },
+}, { _id: false });
+
 const serviceBookingSchema = new mongoose.Schema({
   bookingNo: { type: String, required: true, unique: true },
-  user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  user: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+  guestContact: guestContactSchema,
+  anonymous: { type: Boolean, default: false },
   servicePackage: { type: mongoose.Schema.Types.ObjectId, ref: "ServicePackage", required: true },
   serviceNameSnapshot: { type: String, required: true },
   serviceCategorySnapshot: { type: String, required: true },

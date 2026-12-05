@@ -16,7 +16,7 @@ const donationSchema = new mongoose.Schema({
   receiptUrl: { type: String },
   thankYouEmailSentAt: Date,
   thankYouEmailClaimedAt: Date,
-  donor: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  donor: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
   donorSnapshot: donorSnapshotSchema,
   donationPackage: { type: mongoose.Schema.Types.ObjectId, ref: "DonationPackage" },
   packageNameSnapshot: String,

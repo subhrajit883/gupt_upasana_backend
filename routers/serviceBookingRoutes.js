@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { adminOnly, protect, protectAdmin } from "../middleware/authMiddleware.js";
+import { adminOnly, optionalProtect, protect, protectAdmin } from "../middleware/authMiddleware.js";
 import upload from "../middleware/uploadMiddleware.js";
 import {
   allServiceBookings,
@@ -16,7 +16,7 @@ const router = Router();
 router.post("/razorpay/webhook", serviceBookingRazorpayWebhook);
 router.post(
   "/create-order",
-  protect,
+  optionalProtect,
   upload.fields([
     { name: "devoteePhoto", maxCount: 1 },
     { name: "employeePhotos", maxCount: 10 },
@@ -24,7 +24,7 @@ router.post(
   ]),
   createServiceBookingOrder,
 );
-router.post("/verify-payment", protect, verifyServiceBookingPayment);
+router.post("/verify-payment", optionalProtect, verifyServiceBookingPayment);
 router.get("/my", protect, myServiceBookings);
 router.get("/admin/all", protectAdmin, adminOnly, allServiceBookings);
 router.get("/admin/:id", protectAdmin, adminOnly, getServiceBooking);
