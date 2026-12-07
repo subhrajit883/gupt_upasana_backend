@@ -14,8 +14,30 @@ const serviceAmountSchema = new mongoose.Schema({
   },
 });
 
+const utubeEmbedSchema = new mongoose.Schema(
+  {
+    url: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+  },
+  { _id: true }
+);
+
+
 const serviceImageSchema = new mongoose.Schema({
   url: { type: String, trim: true },
+  publicId: { type: String, trim: true },
+}, { _id: false });
+
+const categoryImageSchema = new mongoose.Schema({
+  serviceSubCategory: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "ServiceSubCategory",
+    required: true,
+  },
+  url: { type: String, required: true, trim: true },
   publicId: { type: String, trim: true },
 }, { _id: false });
 
@@ -32,6 +54,18 @@ const servicePackageSchema = new mongoose.Schema({
     type: [serviceImageSchema],
     validate: [images => images.length <= 5, "A maximum of 5 service images are allowed"],
   },
+  categoryImg: {
+    type: [categoryImageSchema],
+    default: [],
+    validate: [
+      images => new Set(images.map(image => image.serviceSubCategory.toString())).size === images.length,
+      "Only one category image is allowed per subcategory",
+    ],
+  },
+  UtubeEmbed: {
+  type: [utubeEmbedSchema],
+  default: [],
+},
   status: { type: String, enum: ["draft", "published", "archived"], default: "published" },
   order: {
     type: Number,

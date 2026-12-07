@@ -30,8 +30,13 @@ router.get("/:id", (req, res, next) => {
   protect(req, res, () => getServicePackage(req, res).catch(next));
 });
 
-router.post("/", protectAdmin, adminOnly, upload.array("serviceImg", 5), createServicePackage);
-router.patch("/:id", protectAdmin, adminOnly, upload.array("serviceImg", 5), updateServicePackage);
+const servicePackageUploads = upload.fields([
+  { name: "serviceImg", maxCount: 5 },
+  { name: "categoryImg", maxCount: 20 },
+]);
+
+router.post("/", protectAdmin, adminOnly, servicePackageUploads, createServicePackage);
+router.patch("/:id", protectAdmin, adminOnly, servicePackageUploads, updateServicePackage);
 router.delete("/:id", protectAdmin, adminOnly, deleteServicePackage);
 
 export default router;
