@@ -18,7 +18,8 @@ const storage = new CloudinaryStorage({
     const isPackageImage = file.fieldname === "packageImg";
     const isServiceImage = ["serviceImg", "categoryImg"].includes(file.fieldname);
     const isServiceBookingPhoto = ["devoteePhoto", "employeePhotos", "familyPhotos"].includes(file.fieldname);
-    if ((isPackageImage || isServiceImage || isServiceBookingPhoto) && isPdf) {
+    const isContentImage = ["photo", "blogImg", "popupPhoto", "image"].includes(file.fieldname);
+    if ((isPackageImage || isServiceImage || isServiceBookingPhoto || isContentImage) && isPdf) {
       throw new Error("Photo uploads must be image files.");
     }
     const safeName = file.originalname.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9.-]/g, "_");
@@ -27,6 +28,8 @@ const storage = new CloudinaryStorage({
         ? "gupt-upasana/packages"
         : isServiceImage
           ? "gupt-upasana/services"
+          : isContentImage
+            ? "gupt-upasana/content"
           : isServiceBookingPhoto
             ? "gupt-upasana/service-bookings"
             : "gupt-upasana/documents",

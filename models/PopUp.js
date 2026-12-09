@@ -27,11 +27,19 @@ const popupItemSchema = new mongoose.Schema(
     },
 
     pageName: {
-      type: String,
+      type: [
+        {
+          type: String,
+          enum: popupPageOptions,
+          lowercase: true,
+          trim: true,
+        },
+      ],
       required: true,
-      enum: popupPageOptions,
-      lowercase: true,
-      trim: true,
+      validate: {
+        validator: (value) => Array.isArray(value) && value.length > 0,
+        message: "At least one page name is required.",
+      },
     },
 
     url: {

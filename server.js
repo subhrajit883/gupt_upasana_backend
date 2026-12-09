@@ -18,6 +18,9 @@ import bookingRoutes from "./routers/bookingRoutes.js";
 import enquiryRoutes from "./routers/enquiryRoutes.js";
 import pujaUpdateRoutes from "./routers/pujaUpdateRoutes.js";
 import adminRoutes from "./routers/adminRoutes.js";
+import popUpRoutes from "./routers/popUpRoutes.js";
+import blogCategoryRoutes from "./routers/blogCategoryRoutes.js";
+import blogRoutes from "./routers/blogRoutes.js";
 import { errorMiddleware, notFoundMiddleware } from "./middleware/errorMiddleware.js";
 
 const app = express();
@@ -54,7 +57,9 @@ app.use("/api/service-bookings", serviceBookingRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/bookVisits", enquiryRoutes);
-
+app.use("/api/popups", popUpRoutes);
+app.use("/api/blog-categories", blogCategoryRoutes);
+app.use("/api/blogs", blogRoutes);
 
 
 app.use("/api/puja-updates", pujaUpdateRoutes);
