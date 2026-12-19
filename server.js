@@ -21,15 +21,30 @@ import adminRoutes from "./routers/adminRoutes.js";
 import popUpRoutes from "./routers/popUpRoutes.js";
 import blogCategoryRoutes from "./routers/blogCategoryRoutes.js";
 import blogRoutes from "./routers/blogRoutes.js";
+import dietyRoutes from "./routers/dietyRoutes.js";
 import { errorMiddleware, notFoundMiddleware } from "./middleware/errorMiddleware.js";
 
 const app = express();
 await connectDB();
 
 app.use(helmet());
+const allowedOrigins = [
+  ...(process.env.FRONTEND_URL || "http://localhost:5173")
+    .split(",")
+    .map(v => v.trim()),
+  "https://guptupasana.in",
+  "https://www.guptupasana.in",
+];
+
 app.use(cors({
-  origin: (process.env.FRONTEND_URL || "http://localhost:5173").split(",").map(v => v.trim()),
-  credentials: true
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  },
+  credentials: true,
 }));
 app.use(cookieParser());
 
@@ -60,6 +75,7 @@ app.use("/api/bookVisits", enquiryRoutes);
 app.use("/api/popups", popUpRoutes);
 app.use("/api/blog-categories", blogCategoryRoutes);
 app.use("/api/blogs", blogRoutes);
+app.use("/api/dieties", dietyRoutes);
 
 
 app.use("/api/puja-updates", pujaUpdateRoutes);

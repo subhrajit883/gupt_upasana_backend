@@ -18,7 +18,7 @@ const storage = new CloudinaryStorage({
     const isPackageImage = file.fieldname === "packageImg";
     const isServiceImage = ["serviceImg", "categoryImg"].includes(file.fieldname);
     const isServiceBookingPhoto = ["devoteePhoto", "employeePhotos", "familyPhotos"].includes(file.fieldname);
-    const isContentImage = ["photo", "blogImg", "popupPhoto", "image"].includes(file.fieldname);
+    const isContentImage = ["photo", "blogImg", "dietyImg", "popupPhoto", "image"].includes(file.fieldname);
     if ((isPackageImage || isServiceImage || isServiceBookingPhoto || isContentImage) && isPdf) {
       throw new Error("Photo uploads must be image files.");
     }
